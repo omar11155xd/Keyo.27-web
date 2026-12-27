@@ -9,7 +9,7 @@ const I18N = {
     rememberMe: 'حفظ هذا الاشتراك على جهازي (تذكرني)',
     loginBtn: 'دخول واختبار الاتصال',
     savedSubsTitle: 'الاشتراكات المحفوظة على هذا الجهاز',
-    searchPlaceholder: 'ابحث عن قناة...',
+    searchPlaceholder: 'ابحث عن قناة أو فيلم أو مسلسل...',
     switchSub: 'تبديل الاشتراك',
     logout: 'تسجيل الخروج',
     watchNow: '▶ شاهد الآن',
@@ -17,12 +17,16 @@ const I18N = {
     continueWatching: 'متابعة المشاهدة',
     favorites: 'المفضلة',
     allCategories: 'الكل',
-    channelList: 'القنوات',
+    channelList: 'القائمة',
     expiredTitle: 'انتهى اشتراكك',
     expiredDesc: 'انتهت صلاحية اشتراكك. تواصل معنا لتجديده فوراً والاستمرار في المشاهدة.',
     langBtn: 'English',
     expiryDays: 'تاريخ الانتهاء',
-    daysLeft: 'الأيام المتبقية'
+    daysLeft: 'الأيام المتبقية',
+    navLive: '📺 القنوات والبثوث',
+    navGroups: '🗂️ مجموعات القنوات',
+    navMovies: '🎬 الأفلام',
+    navSeries: '🍿 المسلسلات'
   },
   en: {
     loginTitle: 'Subscription Login',
@@ -34,7 +38,7 @@ const I18N = {
     rememberMe: 'Save this subscription on my device (Remember me)',
     loginBtn: 'Test Connection & Login',
     savedSubsTitle: 'Saved Subscriptions on This Device',
-    searchPlaceholder: 'Search channels...',
+    searchPlaceholder: 'Search channels, movies, or series...',
     switchSub: 'Switch Subscription',
     logout: 'Logout',
     watchNow: '▶ Watch Now',
@@ -42,26 +46,38 @@ const I18N = {
     continueWatching: 'Continue Watching',
     favorites: 'Favorites',
     allCategories: 'All',
-    channelList: 'Channels',
+    channelList: 'List',
     expiredTitle: 'Subscription Expired',
     expiredDesc: 'Your subscription has expired. Contact us to renew immediately and keep watching.',
     langBtn: 'العربية',
     expiryDays: 'Expiry Date',
-    daysLeft: 'Days Left'
+    daysLeft: 'Days Left',
+    navLive: '📺 Live Channels',
+    navGroups: '🗂️ Channel Groups',
+    navMovies: '🎬 Movies',
+    navSeries: '🍿 Series'
   }
 };
 
 let brandConfig = null;
 let currentLang = localStorage.getItem('iptv_lang') || 'ar';
 let currentSub = null;
+let currentSection = 'live'; // 'live' | 'groups' | 'movies' | 'series'
+
 let allCategories = [];
 let allChannels = [];
 let filteredChannels = [];
 let activeCategory = 'all';
+
+let allMovies = [];
+let movieCategories = [];
+let allSeries = [];
+let seriesCategories = [];
+let activeVodCategory = 'all';
+
 let hlsInstance = null;
 let currentPlayingIndex = -1;
 
-// LocalStorage Keys
 const KEYS = {
   SAVED_SUBS: 'iptv_saved_subs',
   ACTIVE_SUB: 'iptv_active_sub',
@@ -75,6 +91,13 @@ function getJson(key, fallback) {
 }
 function setJson(key, val) {
   localStorage.setItem(key, JSON.stringify(val));
+}
+function authHeaders() {
+  return {
+    'x-server-url': currentSub.serverUrl,
+    'x-username': currentSub.username,
+    'x-password': currentSub.password
+  };
 }
 
 // ==================== BRANDING & I18N ====================
@@ -131,12 +154,17 @@ function applyLang() {
     if (dict[key]) el.placeholder = dict[key];
   });
 
+  const navMap = { live: 'navLive', groups: 'navGroups', movies: 'navMovies', series: 'navSeries' };
+  document.querySelectorAll('.nav-tab').forEach(btn => {
+    const key = navMap[btn.dataset.section];
+    if (key && dict[key]) btn.textContent = dict[key];
+  });
+
   const langBtn = document.getElementById('langToggle');
   if (langBtn) langBtn.textContent = dict.langBtn;
   applyBrand();
 }
 
-// Build Contact Button HTML (with pre-filled WhatsApp message)
 function buildContactUrl(item) {
   if (item.type === 'whatsapp') {
     const subName = currentSub?.subName || '';
@@ -163,8 +191,7 @@ function renderContactLinks(container, onlyReminder) {
   const list = brandConfig.contacts.filter(c => c.enabled && (!onlyReminder || c.showInReminder));
   container.innerHTML = list.map(c => {
     const label = currentLang === 'ar' ? c.label : (c.labelEn || c.label);
-    const href = buildContactUrl(c);
-    return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="contact-btn contact-${c.type}">
+    return `<a href="${buildContactUrl(c)}" target="_blank" rel="noopener noreferrer" class="contact-btn contact-${c.type}">
       <span>${getPlatformIcon(c.type)}</span><span>${label}</span>
     </a>`;
   }).join('');
@@ -210,17 +237,12 @@ function initLoginPage() {
 
       const subObj = {
         id: `${serverUrl}_${username}`,
-        subName,
-        serverUrl,
-        username,
-        password,
+        subName, serverUrl, username, password,
         exp_date: data.userInfo.exp_date,
         status: data.userInfo.status
       };
 
-      sessionStorage.setItem(KEYS.ACTIVE_SUB, JSON.stringify(subObj));
       localStorage.setItem(KEYS.ACTIVE_SUB, JSON.stringify(subObj));
-
       if (rememberMe) {
         const saved = getJson(KEYS.SAVED_SUBS, []).filter(s => s.id !== subObj.id);
         saved.unshift(subObj);
@@ -229,7 +251,7 @@ function initLoginPage() {
 
       alertBox.textContent = currentLang === 'ar' ? 'تم الاتصال بنجاح! جاري الدخول...' : 'Connected! Redirecting...';
       alertBox.className = 'alert-box alert-success';
-      setTimeout(() => { window.location.href = '/app'; }, 500);
+      setTimeout(() => { window.location.href = '/app'; }, 400);
     } catch {
       alertBox.textContent = currentLang === 'ar' ? 'حدث خطأ في الاتصال بالخادم.' : 'Server connection error.';
       alertBox.className = 'alert-box alert-error';
@@ -242,46 +264,35 @@ function renderSavedSubs() {
   const section = document.getElementById('savedSubsSection');
   const listEl = document.getElementById('savedSubsList');
   const saved = getJson(KEYS.SAVED_SUBS, []);
-  if (!saved.length) {
-    section.classList.add('hidden');
-    return;
-  }
+  if (!saved.length) { section.classList.add('hidden'); return; }
   section.classList.remove('hidden');
   listEl.innerHTML = saved.map((s, idx) => `
     <div class="saved-sub-item">
-      <div>
-        <strong>${s.subName}</strong>
-        <div style="font-size: 0.78rem; color: var(--text-muted);">${s.username}</div>
-      </div>
-      <div style="display:flex; gap:6px;">
+      <div><strong>${s.subName}</strong><div style="font-size:0.78rem;color:var(--text-muted);">${s.username}</div></div>
+      <div style="display:flex;gap:6px;">
         <button class="btn btn-primary" onclick="quickLogin(${idx})">${currentLang === 'ar' ? 'دخول' : 'Open'}</button>
         <button class="btn btn-ghost" onclick="removeSavedSub(${idx})">✕</button>
       </div>
     </div>
   `).join('');
 }
-
-window.quickLogin = function(idx) {
+window.quickLogin = (idx) => {
   const saved = getJson(KEYS.SAVED_SUBS, []);
   if (!saved[idx]) return;
   localStorage.setItem(KEYS.ACTIVE_SUB, JSON.stringify(saved[idx]));
   window.location.href = '/app';
 };
-
-window.removeSavedSub = function(idx) {
+window.removeSavedSub = (idx) => {
   const saved = getJson(KEYS.SAVED_SUBS, []);
   saved.splice(idx, 1);
   setJson(KEYS.SAVED_SUBS, saved);
   renderSavedSubs();
 };
 
-// ==================== MAIN APP PAGE ====================
+// ==================== MAIN APP ====================
 async function initAppPage() {
   currentSub = getJson(KEYS.ACTIVE_SUB, null);
-  if (!currentSub) {
-    window.location.href = '/';
-    return;
-  }
+  if (!currentSub) { window.location.href = '/'; return; }
 
   document.getElementById('activeSubBadge').textContent = currentSub.subName;
   setupProfileAndExpiry();
@@ -292,40 +303,26 @@ async function initAppPage() {
 function setupProfileAndExpiry() {
   const metaEl = document.getElementById('profileMeta');
   const expDate = currentSub.exp_date;
-
   if (!expDate) {
     metaEl.innerHTML = `<strong>${currentSub.subName}</strong><br>${currentSub.username}`;
     return;
   }
 
-  const nowSec = Math.floor(Date.now() / 1000);
-  const daysLeft = Math.ceil((expDate - nowSec) / 86400);
-  const expStr = formatDate(expDate);
+  const daysLeft = Math.ceil((expDate - Math.floor(Date.now() / 1000)) / 86400);
+  metaEl.innerHTML = `<strong>${currentSub.subName}</strong><br>${I18N[currentLang].expiryDays}: ${formatDate(expDate)}<br>${I18N[currentLang].daysLeft}: ${Math.max(0, daysLeft)}`;
 
-  metaEl.innerHTML = `
-    <strong>${currentSub.subName}</strong><br>
-    ${I18N[currentLang].expiryDays}: ${expStr}<br>
-    ${I18N[currentLang].daysLeft}: ${Math.max(0, daysLeft)}
-  `;
-
-  // Expired screen
   if (daysLeft <= 0) {
-    const overlay = document.getElementById('expiredOverlay');
-    overlay.classList.remove('hidden');
+    document.getElementById('expiredOverlay').classList.remove('hidden');
     renderContactLinks(document.getElementById('expiredContacts'), true);
     return;
   }
 
-  // Expiry reminder banner
   const reminderDays = brandConfig?.reminderDays ?? 15;
   const todayStr = new Date().toISOString().slice(0, 10);
-  const dismissedDate = localStorage.getItem(KEYS.REMINDER_DISMISSED);
-
-  if (daysLeft <= reminderDays && dismissedDate !== todayStr) {
+  if (daysLeft <= reminderDays && localStorage.getItem(KEYS.REMINDER_DISMISSED) !== todayStr) {
     const banner = document.getElementById('expiryBanner');
-    const textEl = document.getElementById('expiryBannerText');
     banner.className = `expiry-banner ${daysLeft <= 5 ? 'expiry-critical' : 'expiry-warning'}`;
-    textEl.textContent = currentLang === 'ar'
+    document.getElementById('expiryBannerText').textContent = currentLang === 'ar'
       ? `اشتراكك ينتهي بعد ${daysLeft} يوم. جدد الآن عشان ما ينقطع عنك البث.`
       : `Your subscription expires in ${daysLeft} days. Renew now to avoid interruption.`;
     renderContactLinks(document.getElementById('expiryReminderContacts'), true);
@@ -333,35 +330,28 @@ function setupProfileAndExpiry() {
 }
 
 function setupAppEvents() {
-  document.getElementById('profileBtn').addEventListener('click', () => {
-    document.getElementById('profileDropdown').classList.toggle('hidden');
-  });
-  document.getElementById('switchSubBtn').addEventListener('click', () => { window.location.href = '/'; });
-  document.getElementById('expiredLogoutBtn').addEventListener('click', () => { window.location.href = '/'; });
+  document.getElementById('profileBtn').addEventListener('click', () => document.getElementById('profileDropdown').classList.toggle('hidden'));
+  document.getElementById('switchSubBtn').addEventListener('click', () => window.location.href = '/');
+  document.getElementById('expiredLogoutBtn').addEventListener('click', () => window.location.href = '/');
   document.getElementById('logoutBtn').addEventListener('click', () => {
     localStorage.removeItem(KEYS.ACTIVE_SUB);
     window.location.href = '/';
   });
-
   document.getElementById('closeExpiryBanner').addEventListener('click', () => {
     localStorage.setItem(KEYS.REMINDER_DISMISSED, new Date().toISOString().slice(0, 10));
     document.getElementById('expiryBanner').classList.add('hidden');
   });
+  document.getElementById('fabBtn').addEventListener('click', () => document.getElementById('fabMenu').classList.toggle('hidden'));
 
-  document.getElementById('fabBtn').addEventListener('click', () => {
-    document.getElementById('fabMenu').classList.toggle('hidden');
+  document.getElementById('searchInput').addEventListener('input', () => {
+    if (currentSection === 'live') renderRows();
+    else if (currentSection === 'groups') renderChannelGroups();
+    else renderVodGrid();
   });
 
-  document.getElementById('searchInput').addEventListener('input', () => renderRows());
-
-  // Player controls
   document.getElementById('closePlayerBtn').addEventListener('click', closePlayer);
-  document.getElementById('toggleDrawerBtn').addEventListener('click', () => {
-    document.getElementById('playerDrawer').classList.toggle('hidden');
-  });
-  document.getElementById('closeDrawerBtn').addEventListener('click', () => {
-    document.getElementById('playerDrawer').classList.add('hidden');
-  });
+  document.getElementById('toggleDrawerBtn').addEventListener('click', () => document.getElementById('playerDrawer').classList.toggle('hidden'));
+  document.getElementById('closeDrawerBtn').addEventListener('click', () => document.getElementById('playerDrawer').classList.add('hidden'));
   document.getElementById('pipBtn').addEventListener('click', async () => {
     const v = document.getElementById('videoPlayer');
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
@@ -370,25 +360,54 @@ function setupAppEvents() {
   document.getElementById('prevChBtn').addEventListener('click', () => switchChannel(-1));
   document.getElementById('nextChBtn').addEventListener('click', () => switchChannel(1));
 
-  // Keyboard Up/Down channel switching when player is open
   document.addEventListener('keydown', (e) => {
-    const modal = document.getElementById('playerModal');
-    if (modal.classList.contains('hidden')) return;
-    if (e.key === 'ArrowUp') switchChannel(-1);
-    if (e.key === 'ArrowDown') switchChannel(1);
+    if (document.getElementById('playerModal').classList.contains('hidden')) return;
+    if (currentSection === 'live' && e.key === 'ArrowUp') switchChannel(-1);
+    if (currentSection === 'live' && e.key === 'ArrowDown') switchChannel(1);
     if (e.key === 'Escape') closePlayer();
   });
 }
 
+// ==================== SECTIONS ====================
+window.switchSection = async function(section) {
+  currentSection = section;
+  activeVodCategory = 'all';
+  document.querySelectorAll('.nav-tab').forEach(btn => btn.classList.toggle('active', btn.dataset.section === section));
+
+  const hero = document.getElementById('heroBanner');
+  const pills = document.getElementById('categoryPills');
+  const container = document.getElementById('rowsContainer');
+
+  if (section === 'live') {
+    hero.style.display = 'flex';
+    pills.style.display = 'flex';
+    renderCategoryPills();
+    renderRows();
+  } else if (section === 'groups') {
+    hero.style.display = 'none';
+    pills.style.display = 'none';
+    renderChannelGroups();
+  } else if (section === 'movies') {
+    hero.style.display = 'none';
+    pills.style.display = 'flex';
+    container.innerHTML = `<p style="color:var(--text-muted);">${currentLang === 'ar' ? 'جاري تحميل الأفلام...' : 'Loading movies...'}</p>`;
+    if (!allMovies.length) await fetchMoviesData();
+    renderVodCategoryPills(movieCategories);
+    renderVodGrid();
+  } else if (section === 'series') {
+    hero.style.display = 'none';
+    pills.style.display = 'flex';
+    container.innerHTML = `<p style="color:var(--text-muted);">${currentLang === 'ar' ? 'جاري تحميل المسلسلات...' : 'Loading series...'}</p>`;
+    if (!allSeries.length) await fetchSeriesData();
+    renderVodCategoryPills(seriesCategories);
+    renderVodGrid();
+  }
+};
+
+// ==================== LIVE CHANNELS & BIG GROUPS ====================
 async function fetchChannels() {
   try {
-    const res = await fetch('/api/channels', {
-      headers: {
-        'x-server-url': currentSub.serverUrl,
-        'x-username': currentSub.username,
-        'x-password': currentSub.password
-      }
-    });
+    const res = await fetch('/api/channels', { headers: authHeaders() });
     const data = await res.json();
     allCategories = data.categories || [];
     allChannels = data.streams || [];
@@ -396,34 +415,79 @@ async function fetchChannels() {
     renderCategoryPills();
     renderRows();
     updateHero();
-  } catch (err) {
+  } catch {
     document.getElementById('rowsContainer').innerHTML =
       `<p style="color:#f87171;">${currentLang === 'ar' ? 'تعذر تحميل القنوات.' : 'Failed to load channels.'}</p>`;
   }
 }
 
+function getGroupIcon(name) {
+  const n = (name || '').toLowerCase();
+  if (/sport|رياض|bein|ssc|tod|football|كرة|alwan|thamany/.test(n)) return '⚽';
+  if (/news|أخبار|اخبار|cnn|bbc|alarabiya|jazeera|حدث/.test(n)) return '📰';
+  if (/kid|طف|أطفال|اطفال|cartoon|كرتون|mbc3|spacetoon/.test(n)) return '🧸';
+  if (/movie|film|أفلام|افلام|cinema|سينما|osn|netflix/.test(n)) return '🎬';
+  if (/islam|قرآن|قران|إسلام|اسلام|ديني|makkah|madinah/.test(n)) return '🕌';
+  if (/doc|وثائقي|national|geo|discovery/.test(n)) return '🌍';
+  if (/music|أغاني|اغاني|موسيقى|rotana/.test(n)) return '🎵';
+  return '📺';
+}
+
+function renderChannelGroups() {
+  const container = document.getElementById('rowsContainer');
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+
+  const cats = allCategories.filter(c => !q || (c.category_name || '').toLowerCase().includes(q));
+  if (!cats.length) {
+    container.innerHTML = `<p style="color:var(--text-muted);">${currentLang === 'ar' ? 'لا توجد مجموعات مطابقة.' : 'No matching groups.'}</p>`;
+    return;
+  }
+
+  const cards = cats.map(c => {
+    const count = allChannels.filter(ch => String(ch.category_id) === String(c.category_id)).length;
+    return `
+      <div class="group-card" onclick="openGroup('${c.category_id}')">
+        <div class="group-icon">${getGroupIcon(c.category_name)}</div>
+        <div>
+          <div class="group-title">${c.category_name}</div>
+          <div class="group-count">${count} ${currentLang === 'ar' ? 'قناة' : 'channels'}</div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="channel-row">
+      <h2>🗂️ ${currentLang === 'ar' ? 'مجموعات القنوات' : 'Channel Groups'}</h2>
+      <div class="groups-grid">${cards}</div>
+    </div>
+  `;
+}
+
+window.openGroup = function(catId) {
+  activeCategory = catId;
+  switchSection('live');
+};
+
 function updateHero() {
   const recent = getJson(KEYS.RECENT, []);
-  if (recent.length) {
-    const ch = allChannels.find(c => String(c.stream_id) === String(recent[0]));
-    if (ch) {
-      document.getElementById('heroLabel').textContent = currentLang === 'ar' ? 'آخر قناة شاهدتها' : 'Last Watched';
-      document.getElementById('heroTitle').textContent = ch.name;
-      document.getElementById('heroImg').src = ch.stream_icon || brandConfig.logoPath;
-      const btn = document.getElementById('heroPlayBtn');
-      btn.classList.remove('hidden');
-      btn.onclick = () => playChannel(ch.stream_id);
-    }
-  }
+  if (!recent.length) return;
+  const ch = allChannels.find(c => String(c.stream_id) === String(recent[0]));
+  if (!ch) return;
+  document.getElementById('heroLabel').textContent = currentLang === 'ar' ? 'آخر قناة شاهدتها' : 'Last Watched';
+  document.getElementById('heroTitle').textContent = ch.name;
+  document.getElementById('heroImg').src = ch.stream_icon || brandConfig.logoPath;
+  const btn = document.getElementById('heroPlayBtn');
+  btn.classList.remove('hidden');
+  btn.onclick = () => playChannel(ch.stream_id);
 }
 
 function renderCategoryPills() {
   const el = document.getElementById('categoryPills');
   const allBtn = `<button class="pill ${activeCategory === 'all' ? 'active' : ''}" onclick="setCategory('all')">${I18N[currentLang].allCategories}</button>`;
-  const catBtns = allCategories.map(c =>
+  el.innerHTML = allBtn + allCategories.map(c =>
     `<button class="pill ${String(activeCategory) === String(c.category_id) ? 'active' : ''}" onclick="setCategory('${c.category_id}')">${c.category_name}</button>`
   ).join('');
-  el.innerHTML = allBtn + catBtns;
 }
 
 window.setCategory = function(catId) {
@@ -453,31 +517,20 @@ function renderRows() {
 
   filteredChannels = allChannels.filter(ch => {
     const matchCat = activeCategory === 'all' || String(ch.category_id) === String(activeCategory);
-    const matchQuery = !q || (ch.name || '').toLowerCase().includes(q);
-    return matchCat && matchQuery;
+    const matchQ = !q || (ch.name || '').toLowerCase().includes(q);
+    return matchCat && matchQ;
   });
 
   let html = '';
-
-  // Continue Watching Row
   if (!q && activeCategory === 'all' && recent.length) {
     const recChs = recent.map(id => allChannels.find(c => String(c.stream_id) === id)).filter(Boolean);
-    if (recChs.length) {
-      html += `<div class="channel-row"><h2>⏱ ${I18N[currentLang].continueWatching}</h2>
-        <div class="row-scroller">${recChs.map(c => renderChannelCard(c, favSet)).join('')}</div></div>`;
-    }
+    if (recChs.length) html += `<div class="channel-row"><h2>⏱ ${I18N[currentLang].continueWatching}</h2><div class="row-scroller">${recChs.map(c => renderChannelCard(c, favSet)).join('')}</div></div>`;
   }
-
-  // Favorites Row
   if (!q && activeCategory === 'all' && favs.length) {
     const favChs = favs.map(id => allChannels.find(c => String(c.stream_id) === id)).filter(Boolean);
-    if (favChs.length) {
-      html += `<div class="channel-row"><h2>★ ${I18N[currentLang].favorites}</h2>
-        <div class="row-scroller">${favChs.map(c => renderChannelCard(c, favSet)).join('')}</div></div>`;
-    }
+    if (favChs.length) html += `<div class="channel-row"><h2>★ ${I18N[currentLang].favorites}</h2><div class="row-scroller">${favChs.map(c => renderChannelCard(c, favSet)).join('')}</div></div>`;
   }
 
-  // Category Rows
   const catsToShow = activeCategory === 'all'
     ? allCategories
     : allCategories.filter(c => String(c.category_id) === String(activeCategory));
@@ -485,8 +538,7 @@ function renderRows() {
   catsToShow.forEach(cat => {
     const chs = filteredChannels.filter(ch => String(ch.category_id) === String(cat.category_id)).slice(0, 40);
     if (!chs.length) return;
-    html += `<div class="channel-row"><h2>${cat.category_name}</h2>
-      <div class="row-scroller">${chs.map(c => renderChannelCard(c, favSet)).join('')}</div></div>`;
+    html += `<div class="channel-row"><h2>${cat.category_name}</h2><div class="row-scroller">${chs.map(c => renderChannelCard(c, favSet)).join('')}</div></div>`;
   });
 
   container.innerHTML = html || `<p style="color:var(--text-muted);">${currentLang === 'ar' ? 'لا توجد قنوات مطابقة.' : 'No matching channels.'}</p>`;
@@ -496,11 +548,78 @@ window.toggleFav = function(e, streamId) {
   e.stopPropagation();
   const id = String(streamId);
   let favs = getJson(KEYS.FAVORITES, []).map(String);
-  if (favs.includes(id)) favs = favs.filter(x => x !== id);
-  else favs.unshift(id);
+  favs = favs.includes(id) ? favs.filter(x => x !== id) : [id, ...favs];
   setJson(KEYS.FAVORITES, favs);
   renderRows();
 };
+
+// ==================== MOVIES & SERIES ====================
+async function fetchMoviesData() {
+  const [catRes, movRes] = await Promise.all([
+    fetch('/api/movies/categories', { headers: authHeaders() }).then(r => r.json()).catch(() => ({})),
+    fetch('/api/movies', { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
+  ]);
+  movieCategories = catRes.categories || [];
+  allMovies = movRes.movies || [];
+}
+
+async function fetchSeriesData() {
+  const [catRes, serRes] = await Promise.all([
+    fetch('/api/series/categories', { headers: authHeaders() }).then(r => r.json()).catch(() => ({})),
+    fetch('/api/series', { headers: authHeaders() }).then(r => r.json()).catch(() => ({}))
+  ]);
+  seriesCategories = catRes.categories || [];
+  allSeries = serRes.series || [];
+}
+
+function renderVodCategoryPills(categories) {
+  const el = document.getElementById('categoryPills');
+  const allBtn = `<button class="pill ${activeVodCategory === 'all' ? 'active' : ''}" onclick="setVodCategory('all')">${I18N[currentLang].allCategories}</button>`;
+  el.innerHTML = allBtn + (categories || []).map(c =>
+    `<button class="pill ${String(activeVodCategory) === String(c.category_id) ? 'active' : ''}" onclick="setVodCategory('${c.category_id}')">${c.category_name}</button>`
+  ).join('');
+}
+
+window.setVodCategory = function(catId) {
+  activeVodCategory = catId;
+  renderVodCategoryPills(currentSection === 'movies' ? movieCategories : seriesCategories);
+  renderVodGrid();
+};
+
+function renderVodGrid() {
+  const container = document.getElementById('rowsContainer');
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const source = currentSection === 'movies' ? allMovies : allSeries;
+
+  const filtered = source.filter(item => {
+    const matchCat = activeVodCategory === 'all' || String(item.category_id) === String(activeVodCategory);
+    const matchQ = !q || (item.name || '').toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML = `<p style="color:var(--text-muted);">${currentLang === 'ar' ? 'لا توجد نتائج مطابقة.' : 'No matching items.'}</p>`;
+    return;
+  }
+
+  const title = currentSection === 'movies'
+    ? (currentLang === 'ar' ? '🎬 الأفلام' : '🎬 Movies')
+    : (currentLang === 'ar' ? '🍿 المسلسلات' : '🍿 Series');
+
+  const cards = filtered.slice(0, 120).map(item => {
+    const id = currentSection === 'movies' ? item.stream_id : item.series_id;
+    const ext = item.container_extension || 'mp4';
+    const img = item.stream_icon || item.cover || (brandConfig?.logoPath || '/assets/logo.png');
+    return `
+      <div class="vod-card" onclick="playVod('${id}', '${currentSection}', '${ext}')">
+        <img src="${img}" alt="" loading="lazy" onerror="this.src='/assets/logo.png'" />
+        <div class="vod-title">${item.name}</div>
+      </div>
+    `;
+  }).join('');
+
+  container.innerHTML = `<div class="channel-row"><h2>${title}</h2><div class="vod-grid">${cards}</div></div>`;
+}
 
 // ==================== PLAYER ====================
 window.playChannel = async function(streamId) {
@@ -509,11 +628,8 @@ window.playChannel = async function(streamId) {
   if (!ch) return;
 
   currentPlayingIndex = idx;
-
-  // Save to recent
   let recent = getJson(KEYS.RECENT, []).map(String).filter(x => x !== String(streamId));
-  recent.unshift(String(streamId));
-  setJson(KEYS.RECENT, recent.slice(0, 15));
+  setJson(KEYS.RECENT, [String(streamId), ...recent].slice(0, 15));
 
   document.getElementById('playerModal').classList.remove('hidden');
   document.getElementById('playerChannelName').textContent = ch.name;
@@ -525,11 +641,7 @@ window.playChannel = async function(streamId) {
   const video = document.getElementById('videoPlayer');
   const streamUrl = `/api/stream/${encodeURIComponent(ch.stream_id)}?serverUrl=${encodeURIComponent(currentSub.serverUrl)}&username=${encodeURIComponent(currentSub.username)}&password=${encodeURIComponent(currentSub.password)}`;
 
-  if (hlsInstance) {
-    hlsInstance.destroy();
-    hlsInstance = null;
-  }
-
+  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
   const qualitySelect = document.getElementById('qualitySelect');
   qualitySelect.classList.add('hidden');
 
@@ -552,6 +664,68 @@ window.playChannel = async function(streamId) {
   }
 };
 
+window.playVod = function(id, type, ext = 'mp4') {
+  const video = document.getElementById('videoPlayer');
+  document.getElementById('playerModal').classList.remove('hidden');
+  document.getElementById('playerDrawer').classList.add('hidden');
+  document.getElementById('qualitySelect').classList.add('hidden');
+  document.getElementById('playerEpgText').textContent = '';
+  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+
+  const base = currentSub.serverUrl.replace(/\/+$/, '');
+  const u = encodeURIComponent(currentSub.username);
+  const p = encodeURIComponent(currentSub.password);
+
+  if (type === 'movies') {
+    const movie = allMovies.find(m => String(m.stream_id) === String(id));
+    document.getElementById('playerChannelName').textContent = movie?.name || 'Movie';
+    video.src = `${base}/movie/${u}/${p}/${encodeURIComponent(id)}.${ext}`;
+    video.play().catch(() => {});
+  } else if (type === 'series') {
+    const show = allSeries.find(s => String(s.series_id) === String(id));
+    document.getElementById('playerChannelName').textContent = show?.name || 'Series';
+    loadSeriesEpisodes(id);
+  }
+};
+
+async function loadSeriesEpisodes(seriesId) {
+  const drawerList = document.getElementById('drawerList');
+  drawerList.innerHTML = `<p style="padding:10px;color:var(--text-muted);">جاري جلب الحلقات...</p>`;
+  document.getElementById('playerDrawer').classList.remove('hidden');
+
+  try {
+    const res = await fetch(`/api/series/${encodeURIComponent(seriesId)}/info`, { headers: authHeaders() });
+    const data = await res.json();
+    const episodes = [];
+    if (data.episodes && typeof data.episodes === 'object') {
+      Object.keys(data.episodes).forEach(season => {
+        (data.episodes[season] || []).forEach(ep => episodes.push({ ...ep, season }));
+      });
+    }
+    if (!episodes.length) {
+      drawerList.innerHTML = `<p style="padding:10px;">لا توجد حلقات متاحة.</p>`;
+      return;
+    }
+    drawerList.innerHTML = episodes.map((ep, i) => `
+      <div class="drawer-item" onclick="playEpisode('${ep.id}', '${ep.container_extension || 'mp4'}', '${(ep.title || '').replace(/'/g, '')}')">
+        <span style="font-size:0.78rem;opacity:0.75;">S${ep.season || 1}·E${i + 1}</span>
+        <span style="font-size:0.88rem;">${ep.title || `Episode ${i + 1}`}</span>
+      </div>
+    `).join('');
+    playEpisode(episodes[0].id, episodes[0].container_extension || 'mp4', episodes[0].title || '');
+  } catch {
+    drawerList.innerHTML = `<p style="padding:10px;">تعذر جلب الحلقات.</p>`;
+  }
+}
+
+window.playEpisode = function(epId, ext, title) {
+  const video = document.getElementById('videoPlayer');
+  if (title) document.getElementById('playerEpgText').textContent = title;
+  const base = currentSub.serverUrl.replace(/\/+$/, '');
+  video.src = `${base}/series/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(epId)}.${ext || 'mp4'}`;
+  video.play().catch(() => {});
+};
+
 function switchChannel(delta) {
   if (!filteredChannels.length) return;
   const nextIdx = (currentPlayingIndex + delta + filteredChannels.length) % filteredChannels.length;
@@ -564,16 +738,12 @@ function closePlayer() {
   const video = document.getElementById('videoPlayer');
   video.pause();
   video.removeAttribute('src');
-  if (hlsInstance) {
-    hlsInstance.destroy();
-    hlsInstance = null;
-  }
-  updateHero();
+  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+  if (currentSection === 'live') updateHero();
 }
 
 function renderDrawer() {
-  const list = document.getElementById('drawerList');
-  list.innerHTML = filteredChannels.slice(0, 120).map((ch, idx) => `
+  document.getElementById('drawerList').innerHTML = filteredChannels.slice(0, 120).map((ch, idx) => `
     <div class="drawer-item ${idx === currentPlayingIndex ? 'active' : ''}" onclick="playChannel('${ch.stream_id}')">
       <img src="${ch.stream_icon || '/assets/logo.png'}" onerror="this.src='/assets/logo.png'" alt="" />
       <span style="font-size:0.88rem;">${ch.name}</span>
@@ -583,13 +753,7 @@ function renderDrawer() {
 
 async function fetchEpg(streamId) {
   try {
-    const res = await fetch(`/api/epg/${streamId}`, {
-      headers: {
-        'x-server-url': currentSub.serverUrl,
-        'x-username': currentSub.username,
-        'x-password': currentSub.password
-      }
-    });
+    const res = await fetch(`/api/epg/${streamId}`, { headers: authHeaders() });
     const data = await res.json();
     if (data.listings && data.listings.length) {
       document.getElementById('playerEpgText').textContent = data.listings[0].title || '';
@@ -610,8 +774,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       applyLang();
       if (document.body.dataset.page === 'app') {
         setupProfileAndExpiry();
-        renderCategoryPills();
-        renderRows();
+        switchSection(currentSection);
       } else {
         renderSavedSubs();
       }
