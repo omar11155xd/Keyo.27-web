@@ -39,7 +39,7 @@
       <span id="activeSubBadge" class="sub-badge"></span>
     </div>
 
-    <input type="search" id="searchInput" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن قناة..." />
+    <input type="search" id="searchInput" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن قناة أو فيلم أو مسلسل..." />
 
     <div class="topbar-right">
       <button id="langToggle" class="btn btn-ghost">English</button>
@@ -53,6 +53,14 @@
       </div>
     </div>
   </header>
+
+  <!-- Main Sections Nav (iBO / Smart TV style) -->
+  <nav class="app-nav" id="sectionNav">
+    <button class="nav-tab active" data-section="live" onclick="switchSection('live')">📺 القنوات والبثوث</button>
+    <button class="nav-tab" data-section="groups" onclick="switchSection('groups')">🗂️ مجموعات القنوات</button>
+    <button class="nav-tab" data-section="movies" onclick="switchSection('movies')">🎬 الأفلام</button>
+    <button class="nav-tab" data-section="series" onclick="switchSection('series')">🍿 المسلسلات</button>
+  </nav>
 
   <!-- Hero Banner -->
   <section id="heroBanner" class="hero-banner">
@@ -70,7 +78,7 @@
   <!-- Category Pills -->
   <div id="categoryPills" class="category-pills"></div>
 
-  <!-- Channel Rows -->
+  <!-- Main Dynamic Content -->
   <main id="rowsContainer" class="rows-container">
     <p style="color: var(--text-muted);" data-i18n="loadingChannels">جاري تحميل القنوات...</p>
   </main>
@@ -86,7 +94,7 @@
             <p id="playerEpgText"></p>
           </div>
           <div class="player-controls">
-            <button id="toggleDrawerBtn" class="btn btn-ghost" data-i18n="channelList">القنوات</button>
+            <button id="toggleDrawerBtn" class="btn btn-ghost" data-i18n="channelList">القائمة</button>
             <button id="pipBtn" class="btn btn-ghost">PiP</button>
             <button id="closePlayerBtn" class="btn btn-danger">✕</button>
           </div>
@@ -100,10 +108,10 @@
         </div>
       </div>
 
-      <!-- Channel List Drawer -->
+      <!-- Drawer -->
       <aside id="playerDrawer" class="player-drawer hidden">
         <div style="display: flex; justify-content: space-between; align-items: center;">
-          <strong data-i18n="channelList">قائمة القنوات</strong>
+          <strong data-i18n="channelList">القائمة</strong>
           <button id="closeDrawerBtn" class="btn btn-ghost" style="padding: 4px 10px;">✕</button>
         </div>
         <div id="drawerList" class="drawer-list"></div>
