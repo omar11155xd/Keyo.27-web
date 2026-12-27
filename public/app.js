@@ -85,7 +85,9 @@ const KEYS = {
   ACTIVE_SUB: 'iptv_active_sub',
   FAVORITES: 'iptv_favorites',
   RECENT: 'iptv_recent',
-  REMINDER_DISMISSED: 'iptv_reminder_dismissed_date'
+  REMINDER_DISMISSED: 'iptv_reminder_dismissed_date',
+  VOLUME: 'iptv_volume',
+  MUTED: 'iptv_muted'
 };
 
 function getJson(key, fallback) {
@@ -299,7 +301,54 @@ async function initAppPage() {
   document.getElementById('activeSubBadge').textContent = currentSub.subName;
   setupProfileAndExpiry();
   setupAppEvents();
+  setupAudioPersistence();
   await fetchChannels();
+}
+
+function setupAudioPersistence() {
+  const video = document.getElementById('videoPlayer');
+  if (!video || video.dataset.audioBound === '1') return;
+  video.dataset.audioBound = '1';
+
+  applySavedAudioSettings(video);
+
+  video.addEventListener('volumechange', () => {
+    const vol = Number.isFinite(video.volume) ? Math.min(1, Math.max(0, video.volume)) : 1;
+    localStorage.setItem(KEYS.VOLUME, String(vol));
+    localStorage.setItem(KEYS.MUTED, video.muted ? '1' : '0');
+  });
+}
+
+function applySavedAudioSettings(video) {
+  const savedVol = parseFloat(localStorage.getItem(KEYS.VOLUME));
+  const savedMuted = localStorage.getItem(KEYS.MUTED);
+
+  if (!Number.isNaN(savedVol) && savedVol >= 0 && savedVol <= 1) {
+    video.volume = savedVol;
+  } else {
+    video.volume = 1;
+  }
+  video.muted = savedMuted === '1';
+}
+
+async function startPlaybackWithSound(video) {
+  applySavedAudioSettings(video);
+  const userWantedMuted = localStorage.getItem(KEYS.MUTED) === '1';
+  if (!userWantedMuted) {
+    video.muted = false;
+  }
+
+  try {
+    await video.play();
+  } catch {
+    video.muted = true;
+    await video.play().catch(() => {});
+    showPlayerStatus(
+      currentLang === 'ar'
+        ? 'بدأ البث مكتوماً بسبب المتصفح — اضغط على الصوت لرفعه.'
+        : 'Started muted by browser — click unmute to enable sound.'
+    );
+  }
 }
 
 function setupProfileAndExpiry() {
@@ -696,6 +745,7 @@ window.playChannel = async function(streamId) {
   cleanupPlayerMedia();
 
   const video = document.getElementById('videoPlayer');
+  setupAudioPersistence();
   const streamUrl = `/api/stream/${encodeURIComponent(ch.stream_id)}?serverUrl=${encodeURIComponent(currentSub.serverUrl)}&username=${encodeURIComponent(currentSub.username)}&password=${encodeURIComponent(currentSub.password)}`;
   const qualitySelect = document.getElementById('qualitySelect');
   qualitySelect.classList.add('hidden');
@@ -717,7 +767,7 @@ window.playChannel = async function(streamId) {
     hlsInstance.attachMedia(video);
 
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-      video.play().catch(() => {});
+      startPlaybackWithSound(video);
       if (data.levels && data.levels.length > 1) {
         qualitySelect.innerHTML = `<option value="-1">Auto</option>` +
           data.levels.map((l, i) => `<option value="${i}">${l.height || ''}p</option>`).join('');
@@ -744,7 +794,7 @@ window.playChannel = async function(streamId) {
     });
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = streamUrl;
-    video.play().catch(() => {});
+    startPlaybackWithSound(video);
   }
 };
 
@@ -754,6 +804,7 @@ window.playVod = function(id, type, ext = 'mp4') {
   const cleanExt = ext || 'mp4';
 
   cleanupPlayerMedia();
+  setupAudioPersistence();
   document.getElementById('playerModal').classList.remove('hidden');
   document.getElementById('playerDrawer').classList.add('hidden');
   document.getElementById('qualitySelect').classList.add('hidden');
@@ -773,7 +824,7 @@ window.playVod = function(id, type, ext = 'mp4') {
     document.getElementById('playerChannelName').textContent = movie?.name || 'Movie';
     activeDirectStreamUrl = `${base}/movie/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(id)}.${cleanExt}`;
     video.src = buildVodProxyUrl('movie', id, cleanExt);
-    video.play().catch(() => {});
+    startPlaybackWithSound(video);
   } else if (type === 'series') {
     const show = allSeries.find(s => String(s.series_id) === String(id));
     document.getElementById('playerChannelName').textContent = show?.name || 'Series';
@@ -814,12 +865,13 @@ async function loadSeriesEpisodes(seriesId) {
 
 window.playEpisode = function(epId, ext, title) {
   const video = document.getElementById('videoPlayer');
+  setupAudioPersistence();
   const cleanExt = ext || 'mp4';
   const base = currentSub.serverUrl.replace(/\/+$/, '');
   activeDirectStreamUrl = `${base}/series/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(epId)}.${cleanExt}`;
   showPlayerStatus(title || '');
   video.src = buildVodProxyUrl('series', epId, cleanExt);
-  video.play().catch(() => {});
+  startPlaybackWithSound(video);
 };
 
 function switchChannel(delta) {
