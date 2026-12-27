@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تسجيل الدخول | IPTV Player</title>
+  <link rel="icon" id="dynamicFavicon" href="/assets/logo.png" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="login-page" data-page="login">
+  <header class="login-topbar">
+    <a href="/" class="brand-mark">
+      <img class="brand-logo" src="/assets/logo.png" alt="Logo" />
+      <span class="brand-name">ALVI PLAY</span>
+    </a>
+    <button id="langToggle" class="btn btn-ghost">English</button>
+  </header>
+
+  <main class="login-wrapper">
+    <div class="login-card">
+      <h1 data-i18n="loginTitle">تسجيل الدخول بالاشتراك</h1>
+      <p class="subtitle brand-tagline" data-i18n="loginSubtitle">أدخل بيانات اشتراكك للمشاهدة مباشرة عبر المتصفح</p>
+
+      <div id="loginAlert" class="alert-box hidden"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label data-i18n="subNameLabel">اسم الاشتراك (اختياري لتمييزه)</label>
+          <input type="text" id="subName" placeholder="مثال: البيت أو أحمد" required />
+        </div>
+        <div class="form-group">
+          <label data-i18n="serverUrlLabel">رابط السيرفر (Server URL)</label>
+          <input type="text" id="serverUrl" placeholder="http://example.com:8080" required />
+        </div>
+        <div class="form-group">
+          <label data-i18n="usernameLabel">اسم المستخدم</label>
+          <input type="text" id="username" required />
+        </div>
+        <div class="form-group">
+          <label data-i18n="passwordLabel">كلمة المرور</label>
+          <input type="password" id="password" required />
+        </div>
+
+        <label class="remember-row">
+          <input type="checkbox" id="rememberMe" checked />
+          <span data-i18n="rememberMe">حفظ هذا الاشتراك على جهازي (تذكرني)</span>
+        </label>
+
+        <button type="submit" id="loginBtn" class="btn btn-primary" style="width: 100%;" data-i18n="loginBtn">
+          دخول واختبار الاتصال
+        </button>
+      </form>
+
+      <div id="savedSubsSection" class="saved-subs-section hidden">
+        <h3 data-i18n="savedSubsTitle">الاشتراكات المحفوظة على هذا الجهاز</h3>
+        <div id="savedSubsList"></div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="brand-footer-text">© 2026</div>
+    <div id="footerContacts" class="footer-contacts"></div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>
