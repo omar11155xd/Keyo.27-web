@@ -62,7 +62,7 @@ const I18N = {
 let brandConfig = null;
 let currentLang = localStorage.getItem('iptv_lang') || 'ar';
 let currentSub = null;
-let currentSection = 'live'; // 'live' | 'groups' | 'movies' | 'series'
+let currentSection = 'live';
 
 let allCategories = [];
 let allChannels = [];
@@ -77,6 +77,8 @@ let activeVodCategory = 'all';
 
 let hlsInstance = null;
 let currentPlayingIndex = -1;
+let activeDirectStreamUrl = '';
+let hlsRetryCount = 0;
 
 const KEYS = {
   SAVED_SUBS: 'iptv_saved_subs',
@@ -622,33 +624,98 @@ function renderVodGrid() {
 }
 
 // ==================== PLAYER ====================
+function buildVodProxyUrl(type, id, ext) {
+  const params = new URLSearchParams({
+    type,
+    id: String(id),
+    ext: ext || 'mp4',
+    serverUrl: currentSub.serverUrl,
+    username: currentSub.username,
+    password: currentSub.password
+  });
+  return `/api/vod?${params.toString()}`;
+}
+
+function showPlayerStatus(msg) {
+  const el = document.getElementById('playerEpgText');
+  if (el) el.textContent = msg || '';
+}
+
+function ensureCopyLinkButton() {
+  const controls = document.querySelector('.player-overlay .player-controls');
+  if (!controls || document.getElementById('copyStreamBtn')) return;
+  const btn = document.createElement('button');
+  btn.id = 'copyStreamBtn';
+  btn.className = 'btn btn-ghost';
+  btn.textContent = 'VLC / Link';
+  btn.title = 'Copy direct stream URL for VLC';
+  btn.onclick = async () => {
+    if (!activeDirectStreamUrl) return;
+    try {
+      await navigator.clipboard.writeText(activeDirectStreamUrl);
+      showPlayerStatus(currentLang === 'ar' ? 'تم نسخ رابط البث لـ VLC.' : 'Stream URL copied for VLC.');
+    } catch {
+      showPlayerStatus(activeDirectStreamUrl);
+    }
+  };
+  controls.prepend(btn);
+}
+
+function cleanupPlayerMedia() {
+  const video = document.getElementById('videoPlayer');
+  if (hlsInstance) {
+    hlsInstance.destroy();
+    hlsInstance = null;
+  }
+  hlsRetryCount = 0;
+  video.onerror = null;
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
+}
+
 window.playChannel = async function(streamId) {
   const idx = filteredChannels.findIndex(c => String(c.stream_id) === String(streamId));
   const ch = idx >= 0 ? filteredChannels[idx] : allChannels.find(c => String(c.stream_id) === String(streamId));
   if (!ch) return;
 
   currentPlayingIndex = idx;
-  let recent = getJson(KEYS.RECENT, []).map(String).filter(x => x !== String(streamId));
+  const recent = getJson(KEYS.RECENT, []).map(String).filter(x => x !== String(streamId));
   setJson(KEYS.RECENT, [String(streamId), ...recent].slice(0, 15));
+
+  const base = currentSub.serverUrl.replace(/\/+$/, '');
+  activeDirectStreamUrl = `${base}/live/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(ch.stream_id)}.m3u8`;
 
   document.getElementById('playerModal').classList.remove('hidden');
   document.getElementById('playerChannelName').textContent = ch.name;
-  document.getElementById('playerEpgText').textContent = '';
+  ensureCopyLinkButton();
+  showPlayerStatus(currentLang === 'ar' ? 'جاري تجهيز البث...' : 'Loading stream...');
 
   renderDrawer();
   fetchEpg(ch.stream_id);
+  cleanupPlayerMedia();
 
   const video = document.getElementById('videoPlayer');
   const streamUrl = `/api/stream/${encodeURIComponent(ch.stream_id)}?serverUrl=${encodeURIComponent(currentSub.serverUrl)}&username=${encodeURIComponent(currentSub.username)}&password=${encodeURIComponent(currentSub.password)}`;
-
-  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
   const qualitySelect = document.getElementById('qualitySelect');
   qualitySelect.classList.add('hidden');
 
   if (window.Hls && Hls.isSupported()) {
-    hlsInstance = new Hls({ enableWorker: true });
+    hlsInstance = new Hls({
+      enableWorker: true,
+      lowLatencyMode: false,
+      backBufferLength: 30,
+      maxBufferLength: 25,
+      maxMaxBufferLength: 50,
+      fragLoadingTimeOut: 20000,
+      manifestLoadingTimeOut: 20000,
+      fragLoadingMaxRetry: 4,
+      manifestLoadingMaxRetry: 3
+    });
+
     hlsInstance.loadSource(streamUrl);
     hlsInstance.attachMedia(video);
+
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
       video.play().catch(() => {});
       if (data.levels && data.levels.length > 1) {
@@ -656,6 +723,23 @@ window.playChannel = async function(streamId) {
           data.levels.map((l, i) => `<option value="${i}">${l.height || ''}p</option>`).join('');
         qualitySelect.classList.remove('hidden');
         qualitySelect.onchange = () => { hlsInstance.currentLevel = Number(qualitySelect.value); };
+      }
+    });
+
+    hlsInstance.on(Hls.Events.ERROR, (_, data) => {
+      if (!data.fatal) return;
+      hlsRetryCount += 1;
+      if (hlsRetryCount <= 2 && data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        hlsInstance.startLoad();
+      } else if (hlsRetryCount <= 2 && data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        hlsInstance.recoverMediaError();
+      } else {
+        cleanupPlayerMedia();
+        showPlayerStatus(
+          currentLang === 'ar'
+            ? 'تعذر تشغيل القناة في المتصفح. جرّب نسخ الرابط وتشغيله في VLC.'
+            : 'Unable to play in browser. Copy link for VLC.'
+        );
       }
     });
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -666,24 +750,34 @@ window.playChannel = async function(streamId) {
 
 window.playVod = function(id, type, ext = 'mp4') {
   const video = document.getElementById('videoPlayer');
+  const base = currentSub.serverUrl.replace(/\/+$/, '');
+  const cleanExt = ext || 'mp4';
+
+  cleanupPlayerMedia();
   document.getElementById('playerModal').classList.remove('hidden');
   document.getElementById('playerDrawer').classList.add('hidden');
   document.getElementById('qualitySelect').classList.add('hidden');
-  document.getElementById('playerEpgText').textContent = '';
-  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+  ensureCopyLinkButton();
+  showPlayerStatus(currentLang === 'ar' ? 'جاري التحميل...' : 'Loading...');
 
-  const base = currentSub.serverUrl.replace(/\/+$/, '');
-  const u = encodeURIComponent(currentSub.username);
-  const p = encodeURIComponent(currentSub.password);
+  video.onerror = () => {
+    showPlayerStatus(
+      currentLang === 'ar'
+        ? 'تعذر تشغيل الملف داخل المتصفح (صيغة MKV/AC3 غالباً). انسخ الرابط لـ VLC.'
+        : 'Format not supported in browser. Copy link for VLC.'
+    );
+  };
 
   if (type === 'movies') {
     const movie = allMovies.find(m => String(m.stream_id) === String(id));
     document.getElementById('playerChannelName').textContent = movie?.name || 'Movie';
-    video.src = `${base}/movie/${u}/${p}/${encodeURIComponent(id)}.${ext}`;
+    activeDirectStreamUrl = `${base}/movie/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(id)}.${cleanExt}`;
+    video.src = buildVodProxyUrl('movie', id, cleanExt);
     video.play().catch(() => {});
   } else if (type === 'series') {
     const show = allSeries.find(s => String(s.series_id) === String(id));
     document.getElementById('playerChannelName').textContent = show?.name || 'Series';
+    activeDirectStreamUrl = `${base}/series/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(id)}.${cleanExt}`;
     loadSeriesEpisodes(id);
   }
 };
@@ -720,9 +814,11 @@ async function loadSeriesEpisodes(seriesId) {
 
 window.playEpisode = function(epId, ext, title) {
   const video = document.getElementById('videoPlayer');
-  if (title) document.getElementById('playerEpgText').textContent = title;
+  const cleanExt = ext || 'mp4';
   const base = currentSub.serverUrl.replace(/\/+$/, '');
-  video.src = `${base}/series/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(epId)}.${ext || 'mp4'}`;
+  activeDirectStreamUrl = `${base}/series/${encodeURIComponent(currentSub.username)}/${encodeURIComponent(currentSub.password)}/${encodeURIComponent(epId)}.${cleanExt}`;
+  showPlayerStatus(title || '');
+  video.src = buildVodProxyUrl('series', epId, cleanExt);
   video.play().catch(() => {});
 };
 
@@ -735,10 +831,7 @@ function switchChannel(delta) {
 function closePlayer() {
   document.getElementById('playerModal').classList.add('hidden');
   document.getElementById('playerDrawer').classList.add('hidden');
-  const video = document.getElementById('videoPlayer');
-  video.pause();
-  video.removeAttribute('src');
-  if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+  cleanupPlayerMedia();
   if (currentSection === 'live') updateHero();
 }
 
@@ -756,7 +849,7 @@ async function fetchEpg(streamId) {
     const res = await fetch(`/api/epg/${streamId}`, { headers: authHeaders() });
     const data = await res.json();
     if (data.listings && data.listings.length) {
-      document.getElementById('playerEpgText').textContent = data.listings[0].title || '';
+      showPlayerStatus(data.listings[0].title || '');
     }
   } catch { /* quiet */ }
 }
