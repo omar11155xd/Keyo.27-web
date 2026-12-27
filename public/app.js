@@ -305,18 +305,57 @@ async function initAppPage() {
   await fetchChannels();
 }
 
+function updateMuteButtonUI(video) {
+  const btn = document.getElementById('audioToggleBtn');
+  if (!btn || !video) return;
+  const isMuted = video.muted || video.volume === 0;
+  btn.textContent = isMuted ? '🔇' : '🔊';
+  btn.title = isMuted
+    ? (currentLang === 'ar' ? 'فك الكتم' : 'Unmute')
+    : (currentLang === 'ar' ? 'كتم الصوت' : 'Mute');
+}
+
+function ensureAudioControls() {
+  const controls = document.querySelector('.player-overlay .player-controls');
+  const video = document.getElementById('videoPlayer');
+  if (!controls || !video || document.getElementById('audioToggleBtn')) return;
+
+  const btn = document.createElement('button');
+  btn.id = 'audioToggleBtn';
+  btn.type = 'button';
+  btn.className = 'btn btn-ghost';
+  btn.onclick = () => {
+    const nextMuted = !video.muted;
+    video.muted = nextMuted;
+    if (!nextMuted && video.volume === 0) video.volume = 0.8;
+    localStorage.setItem(KEYS.MUTED, video.muted ? '1' : '0');
+    localStorage.setItem(KEYS.VOLUME, String(video.volume));
+    video.play().catch(() => {});
+    updateMuteButtonUI(video);
+  };
+
+  controls.prepend(btn);
+  updateMuteButtonUI(video);
+}
+
 function setupAudioPersistence() {
   const video = document.getElementById('videoPlayer');
-  if (!video || video.dataset.audioBound === '1') return;
-  video.dataset.audioBound = '1';
+  if (!video) return;
+  ensureAudioControls();
 
-  applySavedAudioSettings(video);
+  if (video.dataset.audioBound !== '1') {
+    video.dataset.audioBound = '1';
+    video.removeAttribute('muted');
+    video.muted = false;
+    applySavedAudioSettings(video);
 
-  video.addEventListener('volumechange', () => {
-    const vol = Number.isFinite(video.volume) ? Math.min(1, Math.max(0, video.volume)) : 1;
-    localStorage.setItem(KEYS.VOLUME, String(vol));
-    localStorage.setItem(KEYS.MUTED, video.muted ? '1' : '0');
-  });
+    video.addEventListener('volumechange', () => {
+      const vol = Number.isFinite(video.volume) ? Math.min(1, Math.max(0, video.volume)) : 1;
+      localStorage.setItem(KEYS.VOLUME, String(vol));
+      localStorage.setItem(KEYS.MUTED, video.muted ? '1' : '0');
+      updateMuteButtonUI(video);
+    });
+  }
 }
 
 function applySavedAudioSettings(video) {
@@ -329,25 +368,40 @@ function applySavedAudioSettings(video) {
     video.volume = 1;
   }
   video.muted = savedMuted === '1';
+  updateMuteButtonUI(video);
 }
 
 async function startPlaybackWithSound(video) {
-  applySavedAudioSettings(video);
+  setupAudioPersistence();
   const userWantedMuted = localStorage.getItem(KEYS.MUTED) === '1';
   if (!userWantedMuted) {
     video.muted = false;
   }
+  updateMuteButtonUI(video);
 
   try {
     await video.play();
   } catch {
     video.muted = true;
+    updateMuteButtonUI(video);
     await video.play().catch(() => {});
     showPlayerStatus(
       currentLang === 'ar'
-        ? 'بدأ البث مكتوماً بسبب المتصفح — اضغط على الصوت لرفعه.'
-        : 'Started muted by browser — click unmute to enable sound.'
+        ? 'بدأ البث مكتوماً بسبب كروم — اضغط على الفيديو أو زر 🔇 لرفع الصوت.'
+        : 'Started muted by Chrome — click the video or 🔇 to unmute.'
     );
+
+    const unmuteOnClick = () => {
+      if (localStorage.getItem(KEYS.MUTED) !== '1') {
+        video.muted = false;
+        if (video.volume === 0) video.volume = 0.8;
+        localStorage.setItem(KEYS.MUTED, '0');
+        updateMuteButtonUI(video);
+        video.play().catch(() => {});
+      }
+      video.removeEventListener('pointerdown', unmuteOnClick);
+    };
+    video.addEventListener('pointerdown', unmuteOnClick, { once: true });
   }
 }
 
@@ -695,6 +749,7 @@ function ensureCopyLinkButton() {
   if (!controls || document.getElementById('copyStreamBtn')) return;
   const btn = document.createElement('button');
   btn.id = 'copyStreamBtn';
+  btn.type = 'button';
   btn.className = 'btn btn-ghost';
   btn.textContent = 'VLC / Link';
   btn.title = 'Copy direct stream URL for VLC';
@@ -738,6 +793,7 @@ window.playChannel = async function(streamId) {
   document.getElementById('playerModal').classList.remove('hidden');
   document.getElementById('playerChannelName').textContent = ch.name;
   ensureCopyLinkButton();
+  setupAudioPersistence();
   showPlayerStatus(currentLang === 'ar' ? 'جاري تجهيز البث...' : 'Loading stream...');
 
   renderDrawer();
@@ -745,7 +801,6 @@ window.playChannel = async function(streamId) {
   cleanupPlayerMedia();
 
   const video = document.getElementById('videoPlayer');
-  setupAudioPersistence();
   const streamUrl = `/api/stream/${encodeURIComponent(ch.stream_id)}?serverUrl=${encodeURIComponent(currentSub.serverUrl)}&username=${encodeURIComponent(currentSub.username)}&password=${encodeURIComponent(currentSub.password)}`;
   const qualitySelect = document.getElementById('qualitySelect');
   qualitySelect.classList.add('hidden');
