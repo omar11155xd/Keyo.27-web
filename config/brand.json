@@ -1,8 +1,8 @@
 {
   "siteName": "ALVI PLAY",
   "siteNameAr": "ألفا بلاي",
-  "tagline": "Watch your subscription smoothly on PC",
-  "taglineAr": "شاهد اشتراكك بجودة عالية وسلاسة على الكمبيوتر",
+  "tagline": "Watch your IPTV subscription smoothly on any browser",
+  "taglineAr": "شاهد اشتراكك بجودة عالية وسلاسة على أي متصفح",
   "colors": {
     "primary": "#852bcc",
     "secondary": "#b889fc",
@@ -12,14 +12,21 @@
   },
   "fontFamily": "'Cairo', 'Segoe UI', Tahoma, sans-serif",
   "logoPath": "/assets/logo.png",
-  "faviconPath": "/assets/logo.png",
-  "footerText": "© 2026 ALVI PLAY. All rights reserved. This platform does not host or sell content.",
-  "footerTextAr": "© 2026 ألفا بلاي. جميع الحقوق محفوظة. المنصة لا تستضيف أو تبيع أي محتوى.",
+  "faviconPath": "/assets/icon-192.png",
+  "footerText": "© 2026 ALVI PLAY. Service does not host or sell media.",
+  "footerTextAr": "© 2026 ألفا بلاي. المنصة لا تستضيف أو تبيع أي محتوى.",
   "reminderDays": 15,
+  "enableExpiryNotification": false,
+  "defaultProvider": {
+    "label": "Xtream Codes API",
+    "type": "xtream",
+    "serverUrlPlaceholder": "http://provider-domain:8080",
+    "notes": "Replace with your approved provider portal details or enter per subscription on login."
+  },
   "contacts": [
     {
       "type": "whatsapp",
-      "label": "تجديد عبر واتساب",
+      "label": "واتساب عبر تجديد",
       "labelEn": "Renew on WhatsApp",
       "url": "https://wa.me/966XXXXXXXXX",
       "enabled": true,
@@ -27,57 +34,17 @@
     },
     {
       "type": "telegram",
-      "label": "تليجرام",
+      "label": "تيليجرام",
       "labelEn": "Telegram",
-      "url": "https://t.me/yourhandle",
+      "url": "https://t.me/your_channel",
       "enabled": true,
-      "showInReminder": true
+      "showInReminder": false
     },
     {
       "type": "instagram",
-      "label": "إنستقرام",
+      "label": "إنستغرام",
       "labelEn": "Instagram",
-      "url": "https://instagram.com/yourhandle",
-      "enabled": true,
-      "showInReminder": false
-    },
-    {
-      "type": "twitter",
-      "label": "إكس (تويتر)",
-      "labelEn": "X (Twitter)",
-      "url": "https://x.com/yourhandle",
-      "enabled": true,
-      "showInReminder": false
-    },
-    {
-      "type": "tiktok",
-      "label": "تيك توك",
-      "labelEn": "TikTok",
-      "url": "https://tiktok.com/@yourhandle",
-      "enabled": false,
-      "showInReminder": false
-    },
-    {
-      "type": "snapchat",
-      "label": "سناب شات",
-      "labelEn": "Snapchat",
-      "url": "https://snapchat.com/add/yourhandle",
-      "enabled": false,
-      "showInReminder": false
-    },
-    {
-      "type": "phone",
-      "label": "اتصال هاتفي",
-      "labelEn": "Call Us",
-      "url": "tel:+966XXXXXXXXX",
-      "enabled": false,
-      "showInReminder": false
-    },
-    {
-      "type": "email",
-      "label": "البريد الإلكتروني",
-      "labelEn": "Email",
-      "url": "mailto:support@yourdomain.com",
+      "url": "https://instagram.com/your_handle",
       "enabled": false,
       "showInReminder": false
     }
