@@ -3,28 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IPTV Web Player</title>
-  <link rel="icon" id="dynamicFavicon" href="/assets/logo.png" />
+  <title>IPTV Player</title>
+  <link id="dynamicFavicon" rel="icon" href="/assets/logo.png" />
   <link rel="stylesheet" href="/style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 </head>
 <body data-page="app">
-  <!-- Expiry Reminder Banner -->
-  <div id="expiryBanner" class="expiry-banner hidden">
-    <span id="expiryBannerText"></span>
-    <div class="expiry-actions">
-      <div id="expiryReminderContacts" class="footer-contacts"></div>
-      <button id="closeExpiryBanner" class="banner-close" title="Close">✕</button>
-    </div>
-  </div>
-
-  <!-- Expired Full-Screen Overlay -->
+  <!-- Expired Fullscreen Lock -->
   <div id="expiredOverlay" class="expired-overlay hidden">
     <div class="expired-card">
-      <img class="brand-logo" src="/assets/logo.png" alt="Logo" style="height: 56px; margin-bottom: 16px;" />
       <h1 data-i18n="expiredTitle">انتهى اشتراكك</h1>
-      <p id="expiredMessage" data-i18n="expiredDesc">انتهت صلاحية اشتراكك. تواصل معنا لتجديده فوراً والاستمرار في المشاهدة.</p>
-      <div id="expiredContacts" class="footer-contacts" style="justify-content: center; margin-bottom: 20px;"></div>
+      <p data-i18n="expiredDesc">انتهت صلاحية اشتراكك. تواصل معنا لتجديده فوراً والاستمرار في المشاهدة.</p>
+      <div id="expiredContacts" class="expiry-actions" style="justify-content:center;margin-bottom:18px;"></div>
       <button id="expiredLogoutBtn" class="btn btn-ghost" data-i18n="switchSub">تبديل الاشتراك</button>
     </div>
   </div>
@@ -34,103 +24,52 @@
     <div class="topbar-left">
       <a href="/app" class="brand-mark">
         <img class="brand-logo" src="/assets/logo.png" alt="Logo" />
-        <span class="brand-name">ALVI PLAY</span>
+        <span class="brand-name">IPTV Player</span>
       </a>
       <span id="activeSubBadge" class="sub-badge"></span>
     </div>
 
-    <input type="search" id="searchInput" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن قناة أو فيلم أو مسلسل..." />
+    <input id="searchInput" type="search" class="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="ابحث عن قناة أو فيلم أو مسلسل..." />
 
     <div class="topbar-right">
-      <button id="langToggle" class="btn btn-ghost">English</button>
+      <button id="langToggle" class="btn btn-ghost" type="button">English</button>
       <div class="profile-menu">
-        <button id="profileBtn" class="btn btn-ghost">👤</button>
+        <button id="profileBtn" class="btn btn-ghost" type="button">👤</button>
         <div id="profileDropdown" class="profile-dropdown hidden">
           <div id="profileMeta" class="profile-meta"></div>
-          <button id="switchSubBtn" class="btn btn-ghost" data-i18n="switchSub">تبديل الاشتراك</button>
-          <button id="logoutBtn" class="btn btn-danger" data-i18n="logout">تسجيل الخروج</button>
+          <button id="switchSubBtn" class="btn btn-ghost" type="button" data-i18n="switchSub">تبديل الاشتراك</button>
+          <button id="logoutBtn" class="btn btn-danger" type="button" data-i18n="logout">تسجيل الخروج</button>
         </div>
       </div>
     </div>
   </header>
 
-  <!-- Main Sections Nav (iBO / Smart TV style) -->
-  <nav class="app-nav" id="sectionNav">
-    <button class="nav-tab active" data-section="live" onclick="switchSection('live')">📺 القنوات والبثوث</button>
-    <button class="nav-tab" data-section="groups" onclick="switchSection('groups')">🗂️ مجموعات القنوات</button>
-    <button class="nav-tab" data-section="movies" onclick="switchSection('movies')">🎬 الأفلام</button>
-    <button class="nav-tab" data-section="series" onclick="switchSection('series')">🍿 المسلسلات</button>
+  <!-- Main Navigation Tabs -->
+  <nav class="app-nav" aria-label="Sections">
+    <button type="button" class="nav-tab active" data-section="live" onclick="switchSection('live')">📺 القنوات والبثوث</button>
+    <button type="button" class="nav-tab" data-section="groups" onclick="switchSection('groups')">🗂️ مجموعات القنوات</button>
+    <button type="button" class="nav-tab" data-section="movies" onclick="switchSection('movies')">🎬 الأفلام</button>
+    <button type="button" class="nav-tab" data-section="series" onclick="switchSection('series')">🍿 المسلسلات</button>
   </nav>
+
+  <!-- Expiry Reminder Banner -->
+  <div id="expiryBanner" class="expiry-banner hidden">
+    <span id="expiryBannerText"></span>
+    <div class="expiry-actions">
+      <div id="expiryReminderContacts" class="expiry-actions"></div>
+      <button id="closeExpiryBanner" class="banner-close" type="button" aria-label="Close">✕</button>
+    </div>
+  </div>
 
   <!-- Hero Banner -->
   <section id="heroBanner" class="hero-banner">
     <div class="hero-content">
-      <span class="hero-label" id="heroLabel">مباشر</span>
-      <h1 id="heroTitle" class="brand-name">ALVI PLAY</h1>
-      <p id="heroDesc" class="brand-tagline">اختر قناة من الأسفل لبدء المشاهدة فوراً</p>
-      <button id="heroPlayBtn" class="btn btn-primary hidden" data-i18n="watchNow">▶ شاهد الآن</button>
+      <span id="heroLabel" class="hero-label"></span>
+      <h1 id="heroTitle" class="brand-name">IPTV Player</h1>
+      <p id="heroSubtitle" class="brand-tagline"></p>
+      <button id="heroPlayBtn" class="btn btn-primary hidden" type="button" data-i18n="watchNow">▶ شاهد الآن</button>
     </div>
     <div class="hero-logo">
-      <img id="heroImg" class="brand-logo" src="/assets/logo.png" alt="Featured" />
+      <img id="heroImg" src="/assets/logo.png" alt="Hero" />
     </div>
-  </section>
-
-  <!-- Category Pills -->
-  <div id="categoryPills" class="category-pills"></div>
-
-  <!-- Main Dynamic Content -->
-  <main id="rowsContainer" class="rows-container">
-    <p style="color: var(--text-muted);" data-i18n="loadingChannels">جاري تحميل القنوات...</p>
-  </main>
-
-  <!-- Full-Screen Player Modal -->
-  <div id="playerModal" class="player-modal hidden">
-    <div class="player-video-wrap">
-      <video id="videoPlayer" playsinline controls></video>
-      <div class="player-overlay">
-        <div class="player-top">
-          <div class="player-info">
-            <h2 id="playerChannelName">Channel Name</h2>
-            <p id="playerEpgText"></p>
-          </div>
-          <div class="player-controls">
-            <button id="toggleDrawerBtn" class="btn btn-ghost" data-i18n="channelList">القائمة</button>
-            <button id="pipBtn" class="btn btn-ghost">PiP</button>
-            <button id="closePlayerBtn" class="btn btn-danger">✕</button>
-          </div>
-        </div>
-        <div class="player-bottom">
-          <div class="player-controls">
-            <button id="prevChBtn" class="btn btn-ghost">▲</button>
-            <button id="nextChBtn" class="btn btn-ghost">▼</button>
-          </div>
-          <select id="qualitySelect" class="btn btn-ghost hidden"></select>
-        </div>
-      </div>
-
-      <!-- Drawer -->
-      <aside id="playerDrawer" class="player-drawer hidden">
-        <div style="display: flex; justify-content: space-between; align-items: center;">
-          <strong data-i18n="channelList">القائمة</strong>
-          <button id="closeDrawerBtn" class="btn btn-ghost" style="padding: 4px 10px;">✕</button>
-        </div>
-        <div id="drawerList" class="drawer-list"></div>
-      </aside>
-    </div>
-  </div>
-
-  <!-- Floating Contact Button -->
-  <div class="floating-contact">
-    <div id="fabMenu" class="fab-menu hidden"></div>
-    <button id="fabBtn" class="fab-btn" title="Contact">💬</button>
-  </div>
-
-  <!-- Footer -->
-  <footer class="site-footer">
-    <div class="brand-footer-text">© 2026</div>
-    <div id="footerContacts" class="footer-contacts"></div>
-  </footer>
-
-  <script src="/app.js"></script>
-</body>
-</html>
+  
