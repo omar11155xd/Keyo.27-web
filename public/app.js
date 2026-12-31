@@ -689,10 +689,24 @@ window.setVodCategory = function(catId) {
   renderVodGrid();
 };
 
+function renderVodCard(item) {
+  const id = currentSection === 'movies' ? item.stream_id : item.series_id;
+  const ext = item.container_extension || 'mp4';
+  const img = item.stream_icon || item.cover || (brandConfig?.logoPath || '/assets/logo.png');
+  return `
+    <div class="vod-card" onclick="playVod('${id}', '${currentSection}', '${ext}')">
+      <img src="${img}" alt="" loading="lazy" onerror="this.src='/assets/logo.png'" />
+      <div class="vod-title">${item.name}</div>
+    </div>
+  `;
+}
+
 function renderVodGrid() {
   const container = document.getElementById('rowsContainer');
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
-  const source = currentSection === 'movies' ? allMovies : allSeries;
+  const isMovies = currentSection === 'movies';
+  const source = isMovies ? allMovies : allSeries;
+  const categories = isMovies ? movieCategories : seriesCategories;
 
   const filtered = source.filter(item => {
     const matchCat = activeVodCategory === 'all' || String(item.category_id) === String(activeVodCategory);
@@ -705,23 +719,55 @@ function renderVodGrid() {
     return;
   }
 
-  const title = currentSection === 'movies'
-    ? (currentLang === 'ar' ? '🎬 الأفلام' : '🎬 Movies')
-    : (currentLang === 'ar' ? '🍿 المسلسلات' : '🍿 Series');
+  const sectionIcon = isMovies ? '🎬' : '🍿';
+  const sectionLabel = isMovies
+    ? (currentLang === 'ar' ? 'الأفلام' : 'Movies')
+    : (currentLang === 'ar' ? 'المسلسلات' : 'Series');
 
-  const cards = filtered.slice(0, 120).map(item => {
-    const id = currentSection === 'movies' ? item.stream_id : item.series_id;
-    const ext = item.container_extension || 'mp4';
-    const img = item.stream_icon || item.cover || (brandConfig?.logoPath || '/assets/logo.png');
-    return `
-      <div class="vod-card" onclick="playVod('${id}', '${currentSection}', '${ext}')">
-        <img src="${img}" alt="" loading="lazy" onerror="this.src='/assets/logo.png'" />
-        <div class="vod-title">${item.name}</div>
+  // إذا تم اختيار تصنيف محدد أو كان هناك بحث: شبكة واحدة
+  if (activeVodCategory !== 'all' || q) {
+    const catObj = categories.find(c => String(c.category_id) === String(activeVodCategory));
+    const title = catObj ? `${sectionIcon} ${catObj.category_name}` : `${sectionIcon} ${sectionLabel}`;
+    container.innerHTML = `
+      <div class="channel-row">
+        <h2>${title}</h2>
+        <div class="vod-grid">${filtered.slice(0, 120).map(renderVodCard).join('')}</div>
       </div>
     `;
-  }).join('');
+    return;
+  }
 
-  container.innerHTML = `<div class="channel-row"><h2>${title}</h2><div class="vod-grid">${cards}</div></div>`;
+  // في وضع "الكل": تقسيم إلى صفوف حسب التصنيفات
+  let html = '';
+  categories.forEach(cat => {
+    const items = filtered.filter(item => String(item.category_id) === String(cat.category_id)).slice(0, 24);
+    if (!items.length) return;
+    html += `
+      <div class="channel-row">
+        <h2>${cat.category_name}</h2>
+        <div class="row-scroller">${items.map(renderVodCard).join('')}</div>
+      </div>
+    `;
+  });
+
+  // أي عناصر بدون تصنيف مطابق
+  const knownIds = new Set(categories.map(c => String(c.category_id)));
+  const uncategorized = filtered.filter(item => !knownIds.has(String(item.category_id))).slice(0, 40);
+  if (uncategorized.length) {
+    html += `
+      <div class="channel-row">
+        <h2>${sectionIcon} ${sectionLabel}</h2>
+        <div class="row-scroller">${uncategorized.map(renderVodCard).join('')}</div>
+      </div>
+    `;
+  }
+
+  container.innerHTML = html || `
+    <div class="channel-row">
+      <h2>${sectionIcon} ${sectionLabel}</h2>
+      <div class="vod-grid">${filtered.slice(0, 120).map(renderVodCard).join('')}</div>
+    </div>
+  `;
 }
 
 // ==================== PLAYER ====================
