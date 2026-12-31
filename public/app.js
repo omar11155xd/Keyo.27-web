@@ -387,8 +387,8 @@ async function startPlaybackWithSound(video) {
     await video.play().catch(() => {});
     showPlayerStatus(
       currentLang === 'ar'
-        ? 'بدأ البث مكتوماً بسبب كروم — اضغط على الفيديو أو زر 🔇 لرفع الصوت.'
-        : 'Started muted by Chrome — click the video or 🔇 to unmute.'
+        ? 'بدأ البث مكتوماً بسبب المتصفح — اضغط على الفيديو أو زر 🔇 لرفع الصوت.'
+        : 'Started muted by browser — click the video or 🔇 to unmute.'
     );
 
     const unmuteOnClick = () => {
@@ -462,8 +462,6 @@ function setupAppEvents() {
     if (document.pictureInPictureElement) await document.exitPictureInPicture();
     else if (v.requestPictureInPicture) await v.requestPictureInPicture();
   });
-  document.getElementById('prevChBtn').addEventListener('click', () => switchChannel(-1));
-  document.getElementById('nextChBtn').addEventListener('click', () => switchChannel(1));
 
   document.addEventListener('keydown', (e) => {
     if (document.getElementById('playerModal').classList.contains('hidden')) return;
